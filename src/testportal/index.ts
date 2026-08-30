@@ -54,21 +54,41 @@ const isQuestionPage = async (page: puppeteer.Page): Promise<boolean> => {
   );
 };
 
-interface QuestionScreenshot {
+export interface QuestionScreenshot {
   image: Buffer;
   testID: string;
   question: number;
 }
 
+export interface TestInfo {
+  testID: string;
+  name: string;
+  questionsAmount: number;
+  timePerTest: string;
+  timePerQuestion: string;
+}
+
+const extractTime = (text: string, regex: RegExp): string => {
+  const match = text.match(regex);
+  return match ? match[1].trim() : '';
+};
+
 export async function* getQuestions(
   testURL: TestURL,
-): AsyncGenerator<QuestionScreenshot, void, void> {
+): AsyncGenerator<TestInfo | QuestionScreenshot, void, void> {
   const browser = await puppeteer.launch({
     args: ['--no-sandbox'],
   });
   const page = await browser.newPage();
   await page.setDefaultNavigationTimeout(0);
   await page.goto(testURL.url.href, { waitUntil: 'networkidle0' });
+  const testMeta = await page.evaluate(() => {
+    const heading = document.querySelector('h1');
+    return {
+      name: heading ? heading.textContent : document.title,
+      bodyText: document.body ? document.body.innerText : '',
+    };
+  });
   await fillForm(page);
   await Promise.all([
     submitForm(page),
@@ -77,6 +97,14 @@ export async function* getQuestions(
   const questions = await page.$eval('.question_header_content', (el) => el.textContent);
   if(!questions) throw new Error("There was an error with retrieving questions amount data");
   const questionsAmount = parseInt(questions.slice(10));
+
+  yield {
+    testID: testURL.testID,
+    name: (testMeta.name || '').trim(),
+    questionsAmount,
+    timePerTest: extractTime(testMeta.bodyText, /Czas (na )?test[^0-9]*(\d+[^\n]*)/i),
+    timePerQuestion: extractTime(testMeta.bodyText, /Czas (na )?pytanie[^0-9]*(\d+[^\n]*)/i),
+  };
 
   for (let i = 0; i < questionsAmount; i++) {
     const totalWidth = await page.evaluate(
