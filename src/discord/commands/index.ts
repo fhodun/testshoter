@@ -21,10 +21,21 @@ export const onGetQuestions: CommandHandler = async (cmd) => {
       `${url.err.message}\nhere an example \`!test (testportal_test_link)\``,
     );
   }
-  for await (const screenshot of getQuestions(url)) {
-    await cmd.msg.channel.send(`We got screenshot of question!`, {
-      files: [screenshot.image],
-    });
+  for await (const result of getQuestions(url)) {
+    if ('image' in result) {
+      await cmd.msg.channel.send(`We got screenshot of question!`, {
+        files: [result.image],
+      });
+    } else {
+      await embedMessage(
+        cmd.msg,
+        'Test information',
+        `**Name:** ${result.name}\n` +
+          `**Questions:** ${result.questionsAmount}\n` +
+          `**Time per test:** ${result.timePerTest || 'Unknown'}\n` +
+          `**Time per question:** ${result.timePerQuestion || 'Unknown'}`,
+      );
+    }
   }
 
   // embedMessage(
